@@ -6,11 +6,14 @@ import { useSession } from "../../contexts/session/SessionContext";
 
 export default function LoginForm({
   nextPath = "/cms",
+  initialError = null,
   onRequestSignup,
   onRequestReset,
   onSuccess,
 }: {
   nextPath?: string;
+  /** Shown until the first submit, e.g. why the user was sent here. */
+  initialError?: string | null;
   onRequestSignup?: () => void;
   onRequestReset?: () => void;
   onSuccess?: () => void;
@@ -21,7 +24,7 @@ export default function LoginForm({
   const [usernameOrEmail, setUsernameOrEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
