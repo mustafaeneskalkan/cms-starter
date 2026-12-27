@@ -19,6 +19,19 @@ type RefreshOutcome = "refreshed" | "rejected" | "unavailable";
 // never sees the same one twice.
 let pendingRefresh: Promise<RefreshOutcome> | null = null;
 
+const REFRESH_LOCK_NAME = "cms-token-refresh";
+
+// The same protection across tabs: they share the refresh cookie, and the
+// backend rejects one that another tab has already exchanged. A tab that waited
+// for the lock sends the new cookie instead. Browsers only offer locks on HTTPS
+// and localhost.
+function withRefreshLock(
+  refresh: () => Promise<RefreshOutcome>,
+): Promise<RefreshOutcome> {
+  if (typeof navigator === "undefined" || !navigator.locks) return refresh();
+  return navigator.locks.request(REFRESH_LOCK_NAME, refresh);
+}
+
 const CSRF_HEADER_NAME = "x-xsrf-token";
 const DEFAULT_CSRF_COOKIE_NAME = "XSRF-TOKEN";
 
@@ -66,8 +79,14 @@ async function safeReadJson(response: Response): Promise<unknown | undefined> {
 function messageFromBody(body: unknown): string | undefined {
   if (!body || typeof body !== "object") return undefined;
   const maybe = body as ApiErrorBody;
-  if (typeof maybe.error === "string" && maybe.error.trim()) return maybe.error;
-  return undefined;
+  if (typeof maybe.error !== "string" || !maybe.error.trim()) return undefined;
+
+  // `error` only names the problem ("Invalid password"). When the backend also
+  // says what to do about it, that is in `details`: a string or a list of them.
+  const details = (Array.isArray(maybe.details) ? maybe.details : [maybe.details])
+    .filter((d): d is string => typeof d === "string" && d.trim().length > 0)
+    .join("; ");
+  return details ? `${maybe.error}: ${details}` : maybe.error;
 }
 
 function isCsrfTokenBody(body: unknown): body is CsrfTokenBody {
@@ -131,7 +150,7 @@ export async function apiFetch<T>(
   }
 
   function refreshAccessToken(): Promise<RefreshOutcome> {
-    pendingRefresh ??= requestTokenRefresh().finally(() => {
+    pendingRefresh ??= withRefreshLock(requestTokenRefresh).finally(() => {
       pendingRefresh = null;
     });
     return pendingRefresh;
@@ -210,11 +229,11 @@ export async function apiFetch<T>(
       return {
         ok: false,
         status: response.status,
+        // The text of a 5xx is an internal error, such as a database timeout.
         message:
-          messageFromBody(body) ??
-          (response.status >= 500
+          response.status >= 500
             ? BACKEND_UNAVAILABLE_MESSAGE
-            : response.statusText),
+            : (messageFromBody(body) ?? response.statusText),
         body,
       };
     }

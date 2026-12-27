@@ -1,8 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 import { useSession } from "../../contexts/session/SessionContext";
+import {
+  PASSWORD_HINT,
+  PASSWORD_PATTERN,
+  USERNAME_HINT,
+  USERNAME_PATTERN,
+} from "../../lib/backend/credentialRules";
+import { isAdminUser } from "../../lib/backend/types";
 
 export default function SignupForm({
   onRequestLogin,
@@ -19,6 +27,7 @@ export default function SignupForm({
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [createdEmail, setCreatedEmail] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,7 +48,29 @@ export default function SignupForm({
     }
 
     onSuccess?.();
+    if (!isAdminUser(result.data.user)) {
+      setCreatedEmail(result.data.user.email);
+      return;
+    }
     router.push("/cms");
+  }
+
+  if (createdEmail) {
+    return (
+      <div role="status" className="space-y-4 text-center text-sm">
+        <p className="rounded-md border border-foreground/15 bg-background px-3 py-2">
+          Account created. We sent a verification link to {createdEmail}. An
+          administrator has to give the account the Admin role before it can
+          open the CMS.
+        </p>
+        <Link
+          href="/login"
+          className="text-foreground/70 hover:text-foreground"
+        >
+          Go to login
+        </Link>
+      </div>
+    );
   }
 
   return (
@@ -55,9 +86,12 @@ export default function SignupForm({
           onChange={(e) => setUsername(e.target.value)}
           required
           minLength={3}
+          pattern={USERNAME_PATTERN}
+          title={USERNAME_HINT}
           className="h-10 w-full rounded-md border border-foreground/15 bg-background px-3 text-sm outline-none focus:border-foreground/40"
           autoComplete="username"
         />
+        <p className="text-xs text-foreground/60">{USERNAME_HINT}</p>
       </div>
 
       <div className="space-y-1">
@@ -88,10 +122,12 @@ export default function SignupForm({
           onChange={(e) => setPassword(e.target.value)}
           required
           minLength={8}
+          pattern={PASSWORD_PATTERN}
+          title={PASSWORD_HINT}
           className="h-10 w-full rounded-md border border-foreground/15 bg-background px-3 text-sm outline-none focus:border-foreground/40"
           autoComplete="new-password"
         />
-        <p className="text-xs text-foreground/60">Minimum 8 characters.</p>
+        <p className="text-xs text-foreground/60">{PASSWORD_HINT}</p>
       </div>
 
       {error && (

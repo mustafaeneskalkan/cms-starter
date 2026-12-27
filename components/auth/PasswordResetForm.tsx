@@ -3,6 +3,10 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 import { useSession } from "../../contexts/session/SessionContext";
+import {
+  PASSWORD_HINT,
+  PASSWORD_PATTERN,
+} from "../../lib/backend/credentialRules";
 
 export default function PasswordResetForm({
   initialToken = "",
@@ -66,10 +70,12 @@ export default function PasswordResetForm({
           onChange={(e) => setNewPassword(e.target.value)}
           required
           minLength={8}
+          pattern={PASSWORD_PATTERN}
+          title={PASSWORD_HINT}
           className="h-10 w-full rounded-md border border-foreground/15 bg-background px-3 text-sm outline-none focus:border-foreground/40"
           autoComplete="new-password"
         />
-        <p className="text-xs text-foreground/60">Minimum 8 characters.</p>
+        <p className="text-xs text-foreground/60">{PASSWORD_HINT}</p>
       </div>
 
       {error && (
