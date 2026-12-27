@@ -11,6 +11,8 @@ import { BACKEND_UNAVAILABLE_MESSAGE } from "@/lib/backend/api";
 
 const navItems = [
   { href: "/cms", label: "Dashboard" },
+  { href: "/cms/posts", label: "Posts" },
+  { href: "/cms/pages", label: "Pages" },
   { href: "/cms/admin/sessions", label: "Session stats" },
 ];
 

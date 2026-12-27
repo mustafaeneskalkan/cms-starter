@@ -15,6 +15,9 @@
 /test-results
 /playwright-report
 
+# content database and uploaded images
+/data/
+
 # next.js
 /.next/
 /out/
