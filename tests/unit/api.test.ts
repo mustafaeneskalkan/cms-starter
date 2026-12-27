@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { apiFetch } from "@/lib/backend/api";
+import { apiFetch, BACKEND_UNAVAILABLE_MESSAGE } from "@/lib/backend/api";
 import { json, mockFetch } from "./mockFetch";
 
 describe("apiFetch", () => {
@@ -93,5 +93,30 @@ describe("apiFetch", () => {
     expect(await apiFetch("/api/thing")).toMatchObject({ status: 401 });
     expect(backend.callsTo("/api/thing")).toHaveLength(2);
     expect(backend.callsTo("/api/users/refresh-token")).toHaveLength(1);
+  });
+
+  it("adds the backend's details to the error message", async () => {
+    mockFetch({
+      "GET /api/text": [json({ error: "Invalid password", details: "Too short" }, 400)],
+      "GET /api/list": [json({ error: "Validation failed", details: ["A", "B"] }, 400)],
+    });
+
+    expect(await apiFetch("/api/text")).toMatchObject({
+      message: "Invalid password: Too short",
+    });
+    expect(await apiFetch("/api/list")).toMatchObject({
+      message: "Validation failed: A; B",
+    });
+  });
+
+  it("does not show the text of a 5xx response", async () => {
+    mockFetch({
+      "GET /api/thing": [json({ error: "connect ECONNREFUSED" }, 500)],
+    });
+
+    expect(await apiFetch("/api/thing")).toMatchObject({
+      status: 500,
+      message: BACKEND_UNAVAILABLE_MESSAGE,
+    });
   });
 });

@@ -26,7 +26,13 @@ Next.js CMS starter wired to the [Backend Template](https://github.com/mustafaen
    CORS_ORIGIN=http://localhost:3000
    COOKIE_SAME_SITE=lax
    COOKIE_SECURE=false
+   COOKIE_DOMAIN=
+   FRONTEND_URL=http://localhost:3000
    ```
+
+   - `COOKIE_DOMAIN` must be empty on localhost. With the backend example's `.example.com`, the browser drops every cookie and sign-in fails.
+   - `FRONTEND_URL` is where the links in the backend's emails point, so it must be the CMS address.
+   - In production, set `TRUST_PROXY=1` in the backend if your version has it, or every CMS user shares one login limit. Run the CMS behind a reverse proxy that sets `X-Forwarded-For` itself. Without one, a client can send its own value and get past the limit.
 
 2. **CMS** — from this repo:
 
@@ -59,7 +65,9 @@ Browser → /cms/* → proxy.ts (accessToken cookie) → CMS pages
 
 - **Login / register** — public routes via `/api/users/login` and `/api/users/register`
 - **CMS access** — requires `user.role === "Admin"` (enforced after login and on session refresh)
+- **Sign-up** — new accounts have no Admin role, so `/register` creates the account and signs it out again. Give it the role in the backend
 - **Password reset** — `/reset-password` (request + token reset)
+- **Email links** — `/verify-email` and `/verify-email-change` confirm the token from the backend's emails
 - **Admin demo** — `/cms/admin/sessions` calls `GET /api/admin/sessions/stats`
 
 ## Posts and pages
@@ -85,7 +93,8 @@ The CMS stores this content itself, so the backend only has to handle sign-in:
 | Variable | Default | Description |
 |---|---|---|
 | `BACKEND_URL` | `http://localhost:4000` | Backend origin. Set it for `npm run build`, which fixes the rewrites, and for `npm run start`, which checks Admin sessions |
-| `ACCESS_TOKEN_COOKIE_NAME` | `accessToken` | Cookie name checked by `proxy.ts` and `/content-api` |
+| `ACCESS_TOKEN_COOKIE_NAME` | `accessToken` | Cookie name checked by `proxy.ts` and `/content-api`. Must match the backend |
+| `NEXT_PUBLIC_CSRF_COOKIE_NAME` | `XSRF-TOKEN` | CSRF cookie name. Must match the backend's `CSRF_COOKIE_NAME`. Read at build time |
 | `DATA_DIR` | `./data` | Folder for the content database and uploaded images |
 
 ## Scripts

@@ -53,6 +53,10 @@ type SessionContextValue = {
   ensureCsrfToken: () => Promise<string | null>;
 
   login: (payload: LoginRequest) => Promise<ApiResult<LoginOrRegisterResponse>>;
+  /**
+   * Succeeds when the account is created. The user is only signed in if the
+   * backend made them an Admin, so check their role before opening the CMS.
+   */
   register: (
     payload: RegisterRequest,
   ) => Promise<ApiResult<LoginOrRegisterResponse>>;
@@ -61,6 +65,13 @@ type SessionContextValue = {
   changeEmail: (
     payload: ChangeEmailRequest,
   ) => Promise<ApiResult<MessageResponse>>;
+
+  verifyEmail: (payload: {
+    token: string;
+  }) => Promise<ApiResult<MessageResponse>>;
+  verifyEmailChange: (payload: {
+    token: string;
+  }) => Promise<ApiResult<MessageResponse>>;
 
   requestPasswordReset: (payload: {
     email: string;
@@ -250,11 +261,7 @@ export function SessionProvider({
         authVersionRef.current += 1;
         setSession(null);
         setSessionStatus("signed_out");
-        return {
-          ok: false,
-          status: 403,
-          message: CMS_ACCESS_DENIED_MESSAGE,
-        };
+        return result;
       }
 
       authVersionRef.current += 1;
@@ -302,6 +309,38 @@ export function SessionProvider({
       return apiFetch<MessageResponse>("/api/users/change-email", {
         method: "POST",
         headers: { "x-xsrf-token": token },
+        body: JSON.stringify(payload),
+      });
+    },
+    [ensureCsrfToken],
+  );
+
+  const verifyEmail = useCallback(
+    async (payload: { token: string }): Promise<ApiResult<MessageResponse>> => {
+      const csrf = await ensureCsrfToken();
+      if (!csrf) {
+        return { ok: false, status: 0, message: BACKEND_UNAVAILABLE_MESSAGE };
+      }
+
+      return apiFetch<MessageResponse>("/api/users/verify-email", {
+        method: "POST",
+        headers: { "x-xsrf-token": csrf },
+        body: JSON.stringify(payload),
+      });
+    },
+    [ensureCsrfToken],
+  );
+
+  const verifyEmailChange = useCallback(
+    async (payload: { token: string }): Promise<ApiResult<MessageResponse>> => {
+      const csrf = await ensureCsrfToken();
+      if (!csrf) {
+        return { ok: false, status: 0, message: BACKEND_UNAVAILABLE_MESSAGE };
+      }
+
+      return apiFetch<MessageResponse>("/api/users/verify-email-change", {
+        method: "POST",
+        headers: { "x-xsrf-token": csrf },
         body: JSON.stringify(payload),
       });
     },
@@ -388,6 +427,8 @@ export function SessionProvider({
       register,
       logout,
       changeEmail,
+      verifyEmail,
+      verifyEmailChange,
       requestPasswordReset,
       resetPassword,
       fetchAdminSessionStats,
@@ -403,6 +444,8 @@ export function SessionProvider({
       register,
       logout,
       changeEmail,
+      verifyEmail,
+      verifyEmailChange,
       requestPasswordReset,
       resetPassword,
       fetchAdminSessionStats,

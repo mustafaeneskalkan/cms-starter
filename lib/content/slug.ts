@@ -15,6 +15,8 @@ const RESERVED_PAGE_SLUGS = new Set([
   "register",
   "reset-password",
   "uploads",
+  "verify-email",
+  "verify-email-change",
 ]);
 
 // Letters that Unicode does not decompose into a base letter and an accent.

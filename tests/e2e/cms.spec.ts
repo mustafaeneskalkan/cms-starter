@@ -45,7 +45,12 @@ test("shows an error for wrong credentials", async ({ page }) => {
   await expect(page).toHaveURL("/login");
 });
 
-for (const path of ["/register", "/reset-password?token=abc"]) {
+for (const path of [
+  "/register",
+  "/reset-password?token=abc",
+  "/verify-email?token=abc",
+  "/verify-email-change?token=abc",
+]) {
   test(`${path} renders for signed-out visitors`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
