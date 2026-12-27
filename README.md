@@ -4,7 +4,7 @@ Next.js CMS starter wired to the [Backend Template](https://github.com/mustafaen
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 22+ (Node.js 20 reached end of life in April 2026)
 - Backend running on port `4000` (see `Server Apps/backend`)
 - MongoDB configured for the backend
 - SMTP configured if using registration / password reset emails
