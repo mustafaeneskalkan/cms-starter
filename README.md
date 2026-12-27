@@ -45,9 +45,10 @@ Next.js CMS starter wired to the [Backend Template](https://github.com/mustafaen
 | Layer | Role |
 |---|---|
 | `next.config.ts` rewrites | Proxies `/csrf-token`, `/health`, and `/api/*` to `BACKEND_URL` so httpOnly cookies are set on the CMS origin |
-| `proxy.ts` | Redirects unauthenticated requests away from `/cms/*`; redirects authenticated users away from `/login` |
-| `SessionContext` | CSRF handling, session refresh, public auth flows, and Admin role enforcement |
-| CMS layout | Secondary Admin check and 403 UI if a non-admin session slips through |
+| `proxy.ts` | Redirects requests without an access cookie from `/cms/*` to `/login`. It does not check that the cookie is still valid |
+| `SessionContext` | CSRF handling, session refresh, public auth flows, and Admin role enforcement. `sessionStatus` tells signed out, not an Admin, and backend unavailable apart |
+| CMS layout | Sends signed-out users to `/login`, and shows a message to non-admins or when the backend is unavailable |
+| Login page | Sends users whose session the backend confirms on to the CMS |
 
 ```text
 Browser → localhost:3000/api/* → rewrite → localhost:4000/api/*

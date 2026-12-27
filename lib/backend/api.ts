@@ -10,6 +10,15 @@ export type ApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; message: string; body?: unknown };
 
+export const BACKEND_UNAVAILABLE_MESSAGE =
+  "The CMS backend isn't responding properly right now. Please try again in a moment.";
+
+type RefreshOutcome = "refreshed" | "rejected" | "unavailable";
+
+// Shared by concurrent requests, so that a backend that rotates refresh tokens
+// never sees the same one twice.
+let pendingRefresh: Promise<RefreshOutcome> | null = null;
+
 const CSRF_HEADER_NAME = "x-xsrf-token";
 const DEFAULT_CSRF_COOKIE_NAME = "XSRF-TOKEN";
 
@@ -96,11 +105,11 @@ export async function apiFetch<T>(
     }
   }
 
-  async function tryRefreshAccessToken(): Promise<boolean> {
+  async function requestTokenRefresh(): Promise<RefreshOutcome> {
     try {
       let csrf = readCsrfTokenFromCookie();
       if (!csrf) csrf = await fetchNewCsrfToken();
-      if (!csrf) return false;
+      if (!csrf) return "unavailable";
 
       const response = await fetch(`${getApiBaseUrl()}/api/users/refresh-token`, {
         method: "POST",
@@ -112,10 +121,20 @@ export async function apiFetch<T>(
         body: JSON.stringify({}),
       });
 
-      return response.ok;
+      if (response.ok) return "refreshed";
+      const isTemporary =
+        response.status >= 500 || response.status === 408 || response.status === 429;
+      return isTemporary ? "unavailable" : "rejected";
     } catch {
-      return false;
+      return "unavailable";
     }
+  }
+
+  function refreshAccessToken(): Promise<RefreshOutcome> {
+    pendingRefresh ??= requestTokenRefresh().finally(() => {
+      pendingRefresh = null;
+    });
+    return pendingRefresh;
   }
 
   function isCsrfInvalid(body: unknown): boolean {
@@ -148,27 +167,28 @@ export async function apiFetch<T>(
         credentials: "include",
         headers,
       });
-    } catch (error) {
-      return {
-        ok: false,
-        status: 0,
-        message:
-          error instanceof Error
-            ? error.message
-            : "Network error while fetching",
-      };
+    } catch {
+      return { ok: false, status: 0, message: BACKEND_UNAVAILABLE_MESSAGE };
     }
 
     const body = await safeReadJson(response);
 
     if (!response.ok) {
+      // A 401 from login means wrong credentials, not an expired access token.
       const shouldRetryAuth =
-        !hasRetriedAuth && response.status === 401 && path !== "/api/users/refresh-token";
+        !hasRetriedAuth &&
+        response.status === 401 &&
+        path !== "/api/users/refresh-token" &&
+        path !== "/api/users/login";
 
       if (shouldRetryAuth) {
-        const refreshed = await tryRefreshAccessToken();
-        if (refreshed) {
+        const outcome = await refreshAccessToken();
+        if (outcome === "refreshed") {
           return run(hasRetried, csrfOverride, true);
+        }
+        if (outcome === "unavailable") {
+          // The session may still be valid, so don't report it as a 401.
+          return { ok: false, status: 0, message: BACKEND_UNAVAILABLE_MESSAGE };
         }
       }
 
@@ -190,7 +210,11 @@ export async function apiFetch<T>(
       return {
         ok: false,
         status: response.status,
-        message: messageFromBody(body) ?? response.statusText,
+        message:
+          messageFromBody(body) ??
+          (response.status >= 500
+            ? BACKEND_UNAVAILABLE_MESSAGE
+            : response.statusText),
         body,
       };
     }

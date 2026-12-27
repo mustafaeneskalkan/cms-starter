@@ -25,7 +25,7 @@ describe("apiFetch", () => {
     expect(await apiFetch("/api/thing")).toEqual({
       ok: false,
       status: 0,
-      message: "offline",
+      message: expect.stringMatching(/\S/),
     });
   });
 
