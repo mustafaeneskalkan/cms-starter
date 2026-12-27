@@ -26,7 +26,12 @@ Next.js CMS starter wired to the [Backend Template](https://github.com/mustafaen
    CORS_ORIGIN=http://localhost:3000
    COOKIE_SAME_SITE=lax
    COOKIE_SECURE=false
+   COOKIE_DOMAIN=
+   FRONTEND_URL=http://localhost:3000
    ```
+
+   - `COOKIE_DOMAIN` must be empty on localhost. With the backend example's `.example.com`, the browser drops every cookie and sign-in fails.
+   - `FRONTEND_URL` is where the links in the backend's emails point, so it must be the CMS address.
 
 2. **CMS** — from this repo:
 
@@ -59,7 +64,9 @@ Browser → /cms/* → proxy.ts (accessToken cookie) → CMS pages
 
 - **Login / register** — public routes via `/api/users/login` and `/api/users/register`
 - **CMS access** — requires `user.role === "Admin"` (enforced after login and on session refresh)
+- **Sign-up** — new accounts have no Admin role, so `/register` creates the account and signs it out again. Give it the role in the backend
 - **Password reset** — `/reset-password` (request + token reset)
+- **Email links** — `/verify-email` and `/verify-email-change` confirm the token from the backend's emails
 - **Admin demo** — `/cms/admin/sessions` calls `GET /api/admin/sessions/stats`
 
 ## Environment variables
@@ -67,7 +74,8 @@ Browser → /cms/* → proxy.ts (accessToken cookie) → CMS pages
 | Variable | Default | Description |
 |---|---|---|
 | `BACKEND_URL` | `http://localhost:4000` | Backend origin for Next.js rewrites |
-| `ACCESS_TOKEN_COOKIE_NAME` | `accessToken` | Cookie name checked by `proxy.ts` |
+| `ACCESS_TOKEN_COOKIE_NAME` | `accessToken` | Cookie name checked by `proxy.ts`. Must match the backend |
+| `NEXT_PUBLIC_CSRF_COOKIE_NAME` | `XSRF-TOKEN` | CSRF cookie name. Must match the backend's `CSRF_COOKIE_NAME`. Read at build time |
 
 ## Scripts
 
