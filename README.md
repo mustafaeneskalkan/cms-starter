@@ -75,7 +75,7 @@ The CMS stores this content itself, so the backend only has to handle sign-in:
 | Editor features | `lib/content/extensions.ts`, shared by the editor, the server-side validation and the public pages |
 
 - **Hosting** needs a persistent disk and a single server. Set `DATA_DIR` to a folder on that disk and back it up. On serverless hosts such as Vercel, files do not last, so replace `lib/content/store.ts` and `lib/content/images.ts` with a hosted database and object storage first.
-- **Images are public** to anyone with their address, even while the post is a draft. They are stored as uploaded, including any location data in photos, and are not deleted along with the post.
+- **Images are public** to anyone with their address, even while the post is a draft. Location, camera details and other metadata are removed on upload by encoding the image again. Images are not deleted along with the post.
 - **New top-level routes** should be added to the reserved slugs in `lib/content/slug.ts`, so that no page can use the same address.
 - Node.js 22 prints an `ExperimentalWarning` about SQLite when the CMS starts.
 

@@ -17,7 +17,10 @@ export async function POST(request: NextRequest) {
 
   const src = await saveImage(bytes);
   if (!src) {
-    return errorResponse(415, "Use a PNG, JPEG, GIF, WebP or AVIF image.");
+    return errorResponse(
+      415,
+      "This file can’t be used. Choose an undamaged PNG, JPEG, GIF, WebP or AVIF image.",
+    );
   }
   return Response.json({ src }, { status: 201 });
 }

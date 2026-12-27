@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import sharp from "sharp";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
@@ -19,8 +20,6 @@ import {
   listPublishedPosts,
 } from "@/lib/content/store";
 import type { Entry } from "@/lib/content/types";
-
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 let directory: string;
 const backend = vi.fn<typeof fetch>();
@@ -207,27 +206,71 @@ test("renders text escaped and drops unsafe link addresses", () => {
   expect(html).toContain('href="https://example.com"');
 });
 
-test("stores real images only and serves them back", async () => {
-  const upload = (body: BodyInit) =>
-    imagesRoute.POST(
-      request("POST", "/content-api/images", body, {
-        "content-type": "image/png",
-      }),
-    );
-  const serve = (name: string) =>
-    uploadsRoute.GET(new Request("http://localhost"), {
-      params: Promise.resolve({ name }),
-    });
+function upload(body: BodyInit) {
+  return imagesRoute.POST(
+    request("POST", "/content-api/images", body, {
+      "content-type": "image/png",
+    }),
+  );
+}
+
+function serve(name: string) {
+  return uploadsRoute.GET(new Request("http://localhost"), {
+    params: Promise.resolve({ name }),
+  });
+}
+
+async function uploadAndFetch(image: Buffer): Promise<Response> {
+  const uploaded = await upload(new Uint8Array(image));
+  expect(uploaded.status).toBe(201);
+  return serve((await uploaded.json()).src.replace("/uploads/", ""));
+}
+
+test("accepts real images only", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
   expect((await upload("<svg onload='alert(1)'/>")).status).toBe(415);
+  expect((await upload(Uint8Array.from(pngSignature))).status).toBe(415);
   expect((await upload(new Uint8Array(MAX_IMAGE_BYTES + 1))).status).toBe(413);
-
-  const uploaded = await upload(PNG);
-  expect(uploaded.status).toBe(201);
-  const { src } = await uploaded.json();
-  const served = await serve(src.replace("/uploads/", ""));
-  expect(served.headers.get("content-type")).toBe("image/png");
-  expect(new Uint8Array(await served.arrayBuffer())).toEqual(PNG);
-
   expect((await serve("../content.db")).status).toBe(404);
+});
+
+test.each(["jpeg", "png", "webp", "avif"] as const)(
+  "removes metadata from a %s and keeps it upright",
+  async (format) => {
+    // Stored sideways: 40x20 pixels, to be shown as 20x40.
+    const photo = await sharp({
+      create: { width: 40, height: 20, channels: 3, background: "teal" },
+    })
+      .withExif({ IFD0: { Make: "PhoneMaker" }, IFD3: { GPSLatitudeRef: "N" } })
+      .withXmp("<x:xmpmeta xmlns:x='adobe:ns:meta/'>secret</x:xmpmeta>")
+      .withMetadata({ orientation: 6 })
+      .toFormat(format)
+      .toBuffer();
+    expect((await sharp(photo).metadata()).exif).toBeDefined();
+
+    const served = await uploadAndFetch(photo);
+    expect(served.headers.get("content-type")).toBe(`image/${format}`);
+    const metadata = await sharp(await served.arrayBuffer()).metadata();
+    expect(metadata).toMatchObject({ width: 20, height: 40 });
+    expect(metadata.exif).toBeUndefined();
+    expect(metadata.xmp).toBeUndefined();
+    expect(metadata.orientation).toBeUndefined();
+  },
+);
+
+test("keeps animations moving", async () => {
+  const frame = (background: string) =>
+    sharp({ create: { width: 8, height: 8, channels: 3, background } })
+      .png()
+      .toBuffer();
+  const frames = [await frame("red"), await frame("blue")];
+  const gif = await sharp(frames, { join: { animated: true } }).gif().toBuffer();
+
+  const served = await uploadAndFetch(gif);
+  const metadata = await sharp(await served.arrayBuffer(), {
+    animated: true,
+  }).metadata();
+  expect(metadata.pages).toBe(2);
 });
