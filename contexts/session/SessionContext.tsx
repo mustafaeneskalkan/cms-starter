@@ -6,11 +6,13 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
   apiFetch,
   ApiResult,
+  BACKEND_UNAVAILABLE_MESSAGE,
   getCsrfToken,
   readCsrfTokenFromCookie,
 } from "../../lib/backend/api";
@@ -27,6 +29,15 @@ import { isAdminUser } from "../../lib/backend/types";
 export const CMS_ACCESS_DENIED_MESSAGE =
   "CMS access requires an Admin account.";
 
+/**
+ * What the last session check found:
+ * - active: signed in as an Admin
+ * - signed_out: the backend says there is no valid session
+ * - denied: signed in, but not as an Admin
+ * - unavailable: the backend could not answer, so nothing is known
+ */
+export type SessionStatus = "active" | "signed_out" | "denied" | "unavailable";
+
 type ChangeEmailRequest = {
   newEmail: string;
 };
@@ -35,8 +46,10 @@ type SessionContextValue = {
   loading: boolean;
   csrfToken: string | null;
   session: CurrentSessionResponse | null;
+  /** Null until the first check finishes. */
+  sessionStatus: SessionStatus | null;
 
-  refreshSession: () => Promise<void>;
+  refreshSession: () => Promise<SessionStatus>;
   ensureCsrfToken: () => Promise<string | null>;
 
   login: (payload: LoginRequest) => Promise<ApiResult<LoginOrRegisterResponse>>;
@@ -87,52 +100,82 @@ export function SessionProvider({
   const [loading, setLoading] = useState(true);
   const [csrfToken, setCsrfToken] = useState<string | null>(null);
   const [session, setSession] = useState<CurrentSessionResponse | null>(null);
+  const [sessionStatus, setSessionStatus] = useState<SessionStatus | null>(
+    null,
+  );
+  const csrfTokenRef = useRef<string | null>(null);
+  // Bumped on sign-in and sign-out, so that a slower session check that started
+  // before one of them cannot overwrite its result.
+  const authVersionRef = useRef(0);
 
   const ensureCsrfToken = useCallback(async (): Promise<string | null> => {
     const cookieToken = readCsrfTokenFromCookie();
-    if (cookieToken && cookieToken !== csrfToken) {
+    if (cookieToken) {
+      csrfTokenRef.current = cookieToken;
       setCsrfToken(cookieToken);
       return cookieToken;
     }
 
-    if (csrfToken) return csrfToken;
+    if (csrfTokenRef.current) return csrfTokenRef.current;
     const result = await getCsrfToken();
     if (!result.ok) return null;
+    csrfTokenRef.current = result.data.csrfToken;
     setCsrfToken(result.data.csrfToken);
     return result.data.csrfToken;
-  }, [csrfToken]);
+  }, []);
 
-  const enforceAdminSession = useCallback(
-    async (data: CurrentSessionResponse): Promise<CurrentSessionResponse | null> => {
-      if (isAdminUser(data.user)) {
-        return data;
-      }
+  const refreshSession = useCallback(async (): Promise<SessionStatus> => {
+    const authVersion = authVersionRef.current;
+    const isCurrent = () => authVersion === authVersionRef.current;
 
-      await logoutSilently(ensureCsrfToken);
-      setSession(null);
-      return null;
-    },
-    [ensureCsrfToken],
-  );
-
-  const refreshSession = useCallback(async (): Promise<void> => {
-    const result = await apiFetch<CurrentSessionResponse>(
+    const result = await apiFetch<CurrentSessionResponse | undefined>(
       "/api/users/session",
       {
         method: "GET",
       },
     );
 
-    if (!result.ok) {
-      if (result.status === 401) {
-        setSession(null);
+    if (result.ok && result.data?.user) {
+      if (isAdminUser(result.data.user)) {
+        if (isCurrent()) {
+          setSession(result.data);
+          setSessionStatus("active");
+        }
+        return "active";
       }
-      return;
+
+      if (isCurrent()) {
+        setSession(null);
+        setSessionStatus("denied");
+        await logoutSilently(ensureCsrfToken);
+      }
+      return "denied";
     }
 
-    const adminSession = await enforceAdminSession(result.data);
-    setSession(adminSession);
-  }, [enforceAdminSession]);
+    if (!result.ok && result.status === 401) {
+      if (isCurrent()) {
+        setSession(null);
+        // A denied user is signed out right away, so the next check gets a 401.
+        // Keep "denied" so that they still see why.
+        setSessionStatus((previous) =>
+          previous === "denied" ? previous : "signed_out",
+        );
+      }
+      return "signed_out";
+    }
+
+    if (!result.ok && result.status === 403) {
+      if (isCurrent()) {
+        setSession(null);
+        setSessionStatus("denied");
+      }
+      return "denied";
+    }
+
+    // Keep any session we already have: an outage says nothing about it.
+    if (isCurrent()) setSessionStatus("unavailable");
+    return "unavailable";
+  }, [ensureCsrfToken]);
 
   const login = useCallback(
     async (
@@ -140,7 +183,7 @@ export function SessionProvider({
     ): Promise<ApiResult<LoginOrRegisterResponse>> => {
       const token = await ensureCsrfToken();
       if (!token) {
-        return { ok: false, status: 0, message: "Failed to obtain CSRF token" };
+        return { ok: false, status: 0, message: BACKEND_UNAVAILABLE_MESSAGE };
       }
 
       const result = await apiFetch<LoginOrRegisterResponse>(
@@ -158,7 +201,9 @@ export function SessionProvider({
 
       if (!isAdminUser(result.data.user)) {
         await logoutSilently(ensureCsrfToken);
+        authVersionRef.current += 1;
         setSession(null);
+        setSessionStatus("signed_out");
         return {
           ok: false,
           status: 403,
@@ -166,6 +211,8 @@ export function SessionProvider({
         };
       }
 
+      authVersionRef.current += 1;
+      setSessionStatus("active");
       setSession({
         user: result.data.user,
         session: { sessionId: result.data.session.sessionId },
@@ -182,7 +229,7 @@ export function SessionProvider({
     ): Promise<ApiResult<LoginOrRegisterResponse>> => {
       const token = await ensureCsrfToken();
       if (!token) {
-        return { ok: false, status: 0, message: "Failed to obtain CSRF token" };
+        return { ok: false, status: 0, message: BACKEND_UNAVAILABLE_MESSAGE };
       }
 
       const result = await apiFetch<LoginOrRegisterResponse>(
@@ -200,7 +247,9 @@ export function SessionProvider({
 
       if (!isAdminUser(result.data.user)) {
         await logoutSilently(ensureCsrfToken);
+        authVersionRef.current += 1;
         setSession(null);
+        setSessionStatus("signed_out");
         return {
           ok: false,
           status: 403,
@@ -208,6 +257,8 @@ export function SessionProvider({
         };
       }
 
+      authVersionRef.current += 1;
+      setSessionStatus("active");
       setSession({
         user: result.data.user,
         session: { sessionId: result.data.session.sessionId },
@@ -221,7 +272,7 @@ export function SessionProvider({
   const logout = useCallback(async (): Promise<ApiResult<MessageResponse>> => {
     const token = await ensureCsrfToken();
     if (!token) {
-      return { ok: false, status: 0, message: "Failed to obtain CSRF token" };
+      return { ok: false, status: 0, message: BACKEND_UNAVAILABLE_MESSAGE };
     }
 
     const result = await apiFetch<MessageResponse>("/api/users/logout", {
@@ -231,7 +282,9 @@ export function SessionProvider({
     });
 
     if (result.ok) {
+      authVersionRef.current += 1;
       setSession(null);
+      setSessionStatus("signed_out");
     }
 
     return result;
@@ -243,7 +296,7 @@ export function SessionProvider({
     ): Promise<ApiResult<MessageResponse>> => {
       const token = await ensureCsrfToken();
       if (!token) {
-        return { ok: false, status: 0, message: "Failed to obtain CSRF token" };
+        return { ok: false, status: 0, message: BACKEND_UNAVAILABLE_MESSAGE };
       }
 
       return apiFetch<MessageResponse>("/api/users/change-email", {
@@ -259,7 +312,7 @@ export function SessionProvider({
     async (payload: { email: string }): Promise<ApiResult<MessageResponse>> => {
       const token = await ensureCsrfToken();
       if (!token) {
-        return { ok: false, status: 0, message: "Failed to obtain CSRF token" };
+        return { ok: false, status: 0, message: BACKEND_UNAVAILABLE_MESSAGE };
       }
 
       return apiFetch<MessageResponse>("/api/users/request-password-change", {
@@ -278,7 +331,7 @@ export function SessionProvider({
     }): Promise<ApiResult<MessageResponse>> => {
       const csrf = await ensureCsrfToken();
       if (!csrf) {
-        return { ok: false, status: 0, message: "Failed to obtain CSRF token" };
+        return { ok: false, status: 0, message: BACKEND_UNAVAILABLE_MESSAGE };
       }
 
       return apiFetch<MessageResponse>("/api/users/reset-password", {
@@ -328,6 +381,7 @@ export function SessionProvider({
       loading,
       csrfToken,
       session,
+      sessionStatus,
       refreshSession,
       ensureCsrfToken,
       login,
@@ -342,6 +396,7 @@ export function SessionProvider({
       loading,
       csrfToken,
       session,
+      sessionStatus,
       refreshSession,
       ensureCsrfToken,
       login,
