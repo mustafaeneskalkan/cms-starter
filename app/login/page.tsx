@@ -1,12 +1,13 @@
 "use client";
 
 import LoginForm from "@/components/auth/LoginForm";
+import { safeNextPath } from "@/lib/safeNextPath";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 function LoginContent() {
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") ?? "/cms";
+  const nextPath = safeNextPath(searchParams.get("next"));
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
