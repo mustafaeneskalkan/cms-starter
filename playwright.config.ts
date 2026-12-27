@@ -25,6 +25,8 @@ export default defineConfig({
       url: `http://localhost:${CMS_PORT}/login`,
       timeout: 180_000,
       env: {
+        // Kept between runs, so tests must create entries with unique titles.
+        DATA_DIR: "node_modules/.cache/cms-e2e-data",
         BACKEND_URL: `http://localhost:${BACKEND_PORT}`,
         ACCESS_TOKEN_COOKIE_NAME: "accessToken",
         NEXT_PUBLIC_CSRF_COOKIE_NAME: "XSRF-TOKEN",

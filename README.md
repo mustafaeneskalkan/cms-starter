@@ -4,7 +4,7 @@ Next.js CMS starter wired to the [Backend Template](https://github.com/mustafaen
 
 ## Prerequisites
 
-- Node.js 22+ (Node.js 20 reached end of life in April 2026)
+- Node.js 22.13+ (the content database uses Node's built-in SQLite)
 - Backend running on port `4000` (see `Server Apps/backend`)
 - MongoDB configured for the backend
 - SMTP configured if using registration / password reset emails
@@ -61,12 +61,31 @@ Browser → /cms/* → proxy.ts (accessToken cookie) → CMS pages
 - **Password reset** — `/reset-password` (request + token reset)
 - **Admin demo** — `/cms/admin/sessions` calls `GET /api/admin/sessions/stats`
 
+## Posts and pages
+
+Admins write posts and pages under `/cms/posts` and `/cms/pages`, in a [TipTap](https://tiptap.dev) editor with image uploads by button, paste or drop. Published posts appear at `/posts` and `/posts/<slug>`, published pages at `/<slug>`. Drafts are not public. Saving a published entry changes the live version right away.
+
+The CMS stores this content itself, so the backend only has to handle sign-in:
+
+| What | Where |
+|---|---|
+| Posts and pages | `data/content.db`, a SQLite database. All queries are in `lib/content/store.ts` |
+| Images | `data/uploads`, served from `/uploads/...`. PNG, JPEG, GIF, WebP or AVIF, up to 10 MB |
+| API for the editor | `/content-api/*`. Each request checks with the backend that the session belongs to an Admin. It is not under `/api`, because that is proxied to the backend |
+| Editor features | `lib/content/extensions.ts`, shared by the editor, the server-side validation and the public pages |
+
+- **Hosting** needs a persistent disk and a single server. Set `DATA_DIR` to a folder on that disk and back it up. On serverless hosts such as Vercel, files do not last, so replace `lib/content/store.ts` and `lib/content/images.ts` with a hosted database and object storage first.
+- **Images are public** to anyone with their address, even while the post is a draft. They are stored as uploaded, including any location data in photos, and are not deleted along with the post.
+- **New top-level routes** should be added to the reserved slugs in `lib/content/slug.ts`, so that no page can use the same address.
+- Node.js 22 prints an `ExperimentalWarning` about SQLite when the CMS starts.
+
 ## Environment variables
 
 | Variable | Default | Description |
 |---|---|---|
-| `BACKEND_URL` | `http://localhost:4000` | Backend origin for Next.js rewrites |
-| `ACCESS_TOKEN_COOKIE_NAME` | `accessToken` | Cookie name checked by `proxy.ts` |
+| `BACKEND_URL` | `http://localhost:4000` | Backend origin. Set it for `npm run build`, which fixes the rewrites, and for `npm run start`, which checks Admin sessions |
+| `ACCESS_TOKEN_COOKIE_NAME` | `accessToken` | Cookie name checked by `proxy.ts` and `/content-api` |
+| `DATA_DIR` | `./data` | Folder for the content database and uploaded images |
 
 ## Scripts
 

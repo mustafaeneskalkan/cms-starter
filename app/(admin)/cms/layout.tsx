@@ -10,6 +10,8 @@ import {
 
 const navItems = [
   { href: "/cms", label: "Dashboard" },
+  { href: "/cms/posts", label: "Posts" },
+  { href: "/cms/pages", label: "Pages" },
   { href: "/cms/admin/sessions", label: "Session stats" },
 ];
 
