@@ -2,6 +2,20 @@
 
 Next.js CMS starter wired to the [Backend Template](https://github.com/mustafaeneskalkan/backend) via same-origin proxying, cookie-based JWT auth, and Next.js 16 `proxy.ts` route protection.
 
+## Screenshots
+
+Posts and pages share one editor. These are its main parts:
+
+![The post editor with seven numbered notes: the draft or published status, the URL slug, the summary, the formatting toolbar, the image description, an image in the text, and the Publish button](docs/screenshots/editor.png)
+
+| All posts, drafts included | A published post on the public site |
+|---|---|
+| ![The Posts screen, a table with the title, status and last saved time of each post](docs/screenshots/posts.png) | ![A public post with its title, date, text and image, below a header that links to the published pages](docs/screenshots/public-post.png) |
+| **Admin sign-in** | **Session stats from the backend** |
+| ![The login form, with links to create an account and reset the password](docs/screenshots/login.png) | ![The Session stats screen, with counts of users, active sessions and expired sessions](docs/screenshots/session-stats.png) |
+
+The content and numbers shown are made up.
+
 ## Prerequisites
 
 - Node.js 22.13+ (the content database uses Node's built-in SQLite)
