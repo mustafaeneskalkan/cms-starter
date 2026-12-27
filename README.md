@@ -85,7 +85,24 @@ npm run dev    # Start dev server
 npm run build  # Production build
 npm run start  # Start production server
 npm run lint   # ESLint
+npm run typecheck  # TypeScript
+npm test           # Unit tests (Vitest)
+npm run test:e2e   # End-to-end tests (Playwright)
 ```
+
+## Tests
+
+Unit tests live in `tests/unit`. The end-to-end tests in `tests/e2e` build the CMS and run it in Chromium against a small mock backend, so they need neither the real backend nor MongoDB. Install the browser once with `npx playwright install chromium`.
+
+The end-to-end build points at the mock backend, so run `npm run build` again before `npm run start`.
+
+GitHub Actions runs lint, type check and both test suites on every pull request. Dependabot proposes dependency updates weekly.
+
+## Security headers
+
+`lib/securityHeaders.ts` defines the headers sent with every page, including a Content-Security-Policy that only allows the CMS's own origin. To load scripts, images, fonts or API data from another origin, add that origin to the matching directive there. Proxied `/api` responses carry the backend's own headers instead.
+
+The policy allows inline scripts, because the pages are prerendered and Next.js inlines its bootstrap code. Removing that needs [nonces](https://nextjs.org/docs/app/guides/content-security-policy), which make every page render per request.
 
 ## API reference
 
