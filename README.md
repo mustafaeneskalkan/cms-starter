@@ -32,6 +32,7 @@ Next.js CMS starter wired to the [Backend Template](https://github.com/mustafaen
 
    - `COOKIE_DOMAIN` must be empty on localhost. With the backend example's `.example.com`, the browser drops every cookie and sign-in fails.
    - `FRONTEND_URL` is where the links in the backend's emails point, so it must be the CMS address.
+   - In production, set `TRUST_PROXY=1` in the backend if your version has it, or every CMS user shares one login limit. Run the CMS behind a reverse proxy that sets `X-Forwarded-For` itself. Without one, a client can send its own value and get past the limit.
 
 2. **CMS** — from this repo:
 
